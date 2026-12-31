@@ -4,10 +4,16 @@ namespace App\Services;
 
 use App\Http\Requests\PasswordUpdateRequest;
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Rules\Base64Image;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Intervention\Image\Encoders\JpegEncoder;
+use Intervention\Image\Exceptions\DecoderException;
+use Intervention\Image\Interfaces\ImageInterface;
 use Intervention\Image\Laravel\Facades\Image;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -37,7 +43,7 @@ class ProfileService
 			}
 
 			if ($avatarSource = ($data['avatar_file'] ?? $data['avatar_base64'] ?? null)) {
-				$encoded = Image::decode($avatarSource)
+				$encoded = $this->decodeAvatar($avatarSource)
 					->cover(300, 300)
 					->fillTransparentAreas('#ffffff')
 					->encode(new JpegEncoder(quality: 85));
@@ -57,8 +63,21 @@ class ProfileService
 
 	public function optionallyDeleteAvatar($filename)
 	{
-		if ($filename && Storage::exists('avatars/' . $filename)) {
+		if ($filename && !Str::contains($filename, ['/', '\\']) && Storage::exists('avatars/' . $filename)) {
 			Storage::delete('avatars/' . $filename);
+		}
+	}
+
+	protected function decodeAvatar(UploadedFile|string $source): ImageInterface
+	{
+		try {
+			return $source instanceof UploadedFile
+				? Image::decodeSplFileInfo($source)
+				: Image::decodeBinary((string) Base64Image::bytes($source));
+		} catch (DecoderException) {
+			throw ValidationException::withMessages([
+				($source instanceof UploadedFile ? 'avatar_file' : 'avatar_base64') => 'The avatar must be a valid image.'
+			]);
 		}
 	}
 }

@@ -2,13 +2,17 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\DropsClientInput;
+use App\Rules\Base64Image;
+use App\Rules\DecodableImage;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Intervention\Image\Laravel\Facades\Image;
 use Ramsey\Uuid\Uuid;
 
 class ProfileUpdateRequest extends FormRequest
 {
+	use DropsClientInput;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -19,6 +23,8 @@ class ProfileUpdateRequest extends FormRequest
 
 	public function prepareForValidation()
 	{
+		$this->dropClientInput('avatar');
+
 		if ($this->input('avatar_remove') === 'true') {
 			$this->merge([
 				'avatar_remove' => true
@@ -31,13 +37,13 @@ class ProfileUpdateRequest extends FormRequest
 			]);
 		}
 
-		if ($this->input('avatar_remove') === true) {
-			$this->merge([
-				'avatar' => null
-			]);
-		} else if ($this->file('avatar_file') || $this->input('avatar_base64')) {
+		if ($this->file('avatar_file') || $this->input('avatar_base64')) {
 			$this->merge([
 				'avatar' => Uuid::uuid4()->toString() . '.jpg'
+			]);
+		} else if ($this->input('avatar_remove') === true) {
+			$this->merge([
+				'avatar' => null
 			]);
 		}
 	}
@@ -51,14 +57,8 @@ class ProfileUpdateRequest extends FormRequest
     {
         return [
 			'name' => ['nullable', 'string', 'max:150'],
-			'avatar_file' => ['nullable', 'image', 'max:20480'],
-			'avatar_base64' => ['nullable', 'string', function ($attribute, $value, $fail) {
-				try {
-					Image::decode($value);
-				} catch (\Exception) {
-					$fail('The avatar must be a valid image.');
-				}
-			}],
+			'avatar_file' => ['nullable', 'image', 'max:20480', new DecodableImage],
+			'avatar_base64' => ['nullable', 'string', new Base64Image],
 			'avatar_remove' => ['boolean'],
 			'avatar' => ['sometimes', 'nullable', 'string']
         ];
